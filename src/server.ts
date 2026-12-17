@@ -8,6 +8,7 @@ import { createAuth } from "./config/auth.js";
 
 import cropRoutes from "./routes/crop.routes.js";
 import batchRoutes from "./routes/batch.routes.js";
+import orderRoutes from "./routes/order.routes.js";
 
 const app = express();
 
@@ -43,6 +44,7 @@ async function startServer(): Promise<void> {
 
     app.use("/api/crops", cropRoutes);
     app.use("/api/batches", batchRoutes);
+    app.use("/api/orders", orderRoutes);
 
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`KrishiHaat API running on port ${PORT}`);

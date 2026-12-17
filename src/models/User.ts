@@ -1,3 +1,4 @@
+
 import mongoose, { Document, Model, Schema } from "mongoose";
 
 export type UserRole = "user" | "operator" | "admin";
@@ -10,6 +11,7 @@ export interface IUser extends Document {
   isVerified: boolean;
   phone?: string;
   address?: string;
+  farmName?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -21,7 +23,6 @@ const userSchema = new Schema<IUser>(
       required: true,
       trim: true,
     },
-
     email: {
       type: String,
       required: true,
@@ -29,37 +30,37 @@ const userSchema = new Schema<IUser>(
       lowercase: true,
       trim: true,
     },
-
     role: {
       type: String,
       enum: ["user", "operator", "admin"],
       default: "user",
     },
-
     image: {
       type: String,
       default: "",
     },
-
     isVerified: {
       type: Boolean,
       default: false,
     },
-
     phone: {
       type: String,
       default: "",
     },
-
     address: {
       type: String,
       default: "",
+    },
+    farmName: {
+      type: String,
+      default: "",
+      trim: true,
     },
   },
   {
     timestamps: true,
     versionKey: false,
-  },
+  }
 );
 
 const User: Model<IUser> =

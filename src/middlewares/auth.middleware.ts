@@ -13,6 +13,7 @@ declare global {
         email: string;
         role: UserRole;
         isVerified: boolean;
+        farmName: string;
       };
     }
   }
@@ -57,6 +58,7 @@ export async function authenticate(
       email: appUser.email,
       role: appUser.role,
       isVerified: appUser.isVerified,
+      farmName: appUser.farmName || "",
     };
 
     next();

@@ -9,6 +9,7 @@ import { createAuth } from "./config/auth.js";
 import cropRoutes from "./routes/crop.routes.js";
 import batchRoutes from "./routes/batch.routes.js";
 import orderRoutes from "./routes/order.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 
 const app = express();
 
@@ -40,11 +41,16 @@ async function startServer(): Promise<void> {
 
     app.all("/api/auth/*splat", toNodeHandler(auth));
 
+    // Stripe requires the original raw body to verify webhook signatures.
+    app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
+
+    // Parse JSON for all other API routes.
     app.use(express.json());
 
     app.use("/api/crops", cropRoutes);
     app.use("/api/batches", batchRoutes);
     app.use("/api/orders", orderRoutes);
+    app.use("/api/payments", paymentRoutes);
 
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`KrishiHaat API running on port ${PORT}`);

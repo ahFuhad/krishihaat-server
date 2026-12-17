@@ -7,6 +7,8 @@ export interface IPayment extends Document {
   batchId: mongoose.Types.ObjectId;
   tranId: string;
   valId?: string;
+  stripeSessionId: string;
+  stripePaymentIntentId: string;
   amount: number;
   currency: string;
   status: PaymentStatus;
@@ -39,6 +41,15 @@ const paymentSchema = new Schema<IPayment>(
       type: String,
       default: "",
     },
+    stripeSessionId: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+    stripePaymentIntentId: {
+      type: String,
+      default: "",
+    },
     amount: {
       type: Number,
       required: true,
@@ -56,7 +67,7 @@ const paymentSchema = new Schema<IPayment>(
     },
     cardType: {
       type: String,
-      default: "Unknown",
+      default: "Stripe",
     },
     buyerEmail: {
       type: String,
@@ -76,10 +87,7 @@ const paymentSchema = new Schema<IPayment>(
       trim: true,
     },
   },
-  {
-    timestamps: true,
-    versionKey: false,
-  },
+  { timestamps: true, versionKey: false },
 );
 
 paymentSchema.index({ orderId: 1 });

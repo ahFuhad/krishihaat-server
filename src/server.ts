@@ -2,9 +2,12 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
+
 import { connectDB } from "./config/database.js";
 import { createAuth } from "./config/auth.js";
+
 import cropRoutes from "./routes/crop.routes.js";
+import batchRoutes from "./routes/batch.routes.js";
 
 const app = express();
 
@@ -37,7 +40,9 @@ async function startServer(): Promise<void> {
     app.all("/api/auth/*splat", toNodeHandler(auth));
 
     app.use(express.json());
+
     app.use("/api/crops", cropRoutes);
+    app.use("/api/batches", batchRoutes);
 
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`KrishiHaat API running on port ${PORT}`);

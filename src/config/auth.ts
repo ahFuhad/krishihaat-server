@@ -4,6 +4,8 @@ import { getDatabase, getMongoClient } from "./database.js";
 
 export function createAuth() {
   return betterAuth({
+    baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
+    
     database: mongodbAdapter(getDatabase(), {
       client: getMongoClient(),
     }),

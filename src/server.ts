@@ -1,7 +1,9 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
 import { connectDB } from "./config/database.js";
+import { createAuth } from "./config/auth.js"
 
 const app = express();
 
@@ -16,8 +18,6 @@ app.use(
   }),
 );
 
-app.use(express.json());
-
 app.get("/health", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -30,6 +30,12 @@ const PORT = Number(process.env.PORT) || 5000;
 async function startServer(): Promise<void> {
   try {
     await connectDB();
+
+    const auth = createAuth();
+
+    app.all("/api/auth/*splat", toNodeHandler(auth));
+
+    app.use(express.json());
 
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`KrishiHaat API running on port ${PORT}`);

@@ -14,6 +14,8 @@ declare global {
         role: UserRole;
         isVerified: boolean;
         farmName: string;
+        phone: string;
+        address: string;
       };
     }
   }
@@ -59,6 +61,8 @@ export async function authenticate(
       role: appUser.role,
       isVerified: appUser.isVerified,
       farmName: appUser.farmName || "",
+      phone: appUser.phone || "",
+      address: appUser.address || "",
     };
 
     next();

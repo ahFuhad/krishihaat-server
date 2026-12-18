@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 import Crop from "../models/Crop.js";
+import Batch from "../models/Batch.js";
 
 export async function getCrops(
   _req: Request,
@@ -164,9 +165,9 @@ export async function deleteCrop(
       return;
     }
 
-    const crop = await Crop.findByIdAndDelete(req.params.id);
+    const existing = await Crop.findById(req.params.id);
 
-    if (!crop) {
+    if (!existing) {
       res.status(404).json({
         success: false,
         message: "Crop not found",
@@ -174,10 +175,23 @@ export async function deleteCrop(
       return;
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Crop deleted successfully",
-    });
+    const referenced = await Batch.exists({ cropId: existing._id });
+    if (referenced) {
+      existing.isActive = false;
+      await existing.save();
+      res
+        .status(200)
+        .json({
+          success: true,
+          message: "Crop is used by batches and was deactivated instead",
+          data: existing,
+        });
+      return;
+    }
+    await existing.deleteOne();
+    res
+      .status(200)
+      .json({ success: true, message: "Crop deleted successfully" });
   } catch (error) {
     next(error);
   }

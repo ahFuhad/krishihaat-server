@@ -5,13 +5,75 @@ import { getDatabase, getMongoClient } from "./database.js";
 export function createAuth() {
   return betterAuth({
     baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
-    
+
     database: mongodbAdapter(getDatabase(), {
       client: getMongoClient(),
     }),
 
     emailAndPassword: {
       enabled: true,
+    },
+
+    user: {
+      additionalFields: {
+        role: {
+          type: "string",
+          required: false,
+          defaultValue: "user",
+          input: true,
+        },
+        farmName: {
+          type: "string",
+          required: false,
+          input: true,
+        },
+        phone: {
+          type: "string",
+          required: false,
+          input: true,
+        },
+        district: {
+          type: "string",
+          required: false,
+          input: true,
+        },
+        address: {
+          type: "string",
+          required: false,
+          input: true,
+        },
+        isVerified: {
+          type: "boolean",
+          required: false,
+          defaultValue: false,
+          input: false,
+        },
+      },
+    },
+
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const role = user.role === "operator" ? "operator" : "user";
+
+            if (
+              role === "operator" &&
+              (typeof user.farmName !== "string" || !user.farmName.trim())
+            ) {
+              throw new Error("Farm or group name is required");
+            }
+
+            return {
+              data: {
+                ...user,
+                role,
+                isVerified: false,
+              },
+            };
+          },
+        },
+      },
     },
 
     trustedOrigins: [process.env.CLIENT_URL || "http://localhost:3000"],

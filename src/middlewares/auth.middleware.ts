@@ -3,7 +3,6 @@ import { fromNodeHeaders } from "better-auth/node";
 import { createAuth } from "../config/auth.js";
 import User, { type UserRole } from "../models/User.js";
 
-// Extend Express Request with our authenticated user.
 declare global {
   namespace Express {
     interface Request {
@@ -15,6 +14,7 @@ declare global {
         isVerified: boolean;
         farmName: string;
         phone: string;
+        district: string;
         address: string;
       };
     }
@@ -43,16 +43,34 @@ export async function authenticate(
 
     const authUser = session.user;
 
-    let appUser = await User.findOne({ email: authUser.email });
+    const role: UserRole =
+      authUser.role === "admin" || authUser.role === "operator"
+        ? authUser.role
+        : "user";
 
-    if (!appUser) {
-      appUser = await User.create({
-        name: authUser.name,
-        email: authUser.email,
-        image: authUser.image || "",
-        role: "user",
-      });
-    }
+    const appUser = await User.findOneAndUpdate(
+      { email: authUser.email },
+      {
+        $set: {
+          name: authUser.name,
+          image: authUser.image || "",
+          role,
+          isVerified: authUser.isVerified === true,
+          farmName: authUser.farmName || "",
+          phone: authUser.phone || "",
+          district: authUser.district || "",
+          address: authUser.address || "",
+        },
+        $setOnInsert: {
+          email: authUser.email,
+        },
+      },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+      },
+    );
 
     req.user = {
       id: appUser._id.toString(),
@@ -62,6 +80,7 @@ export async function authenticate(
       isVerified: appUser.isVerified,
       farmName: appUser.farmName || "",
       phone: appUser.phone || "",
+      district: appUser.district || "",
       address: appUser.address || "",
     };
 
@@ -92,3 +111,4 @@ export function authorize(...allowedRoles: UserRole[]) {
     next();
   };
 }
+

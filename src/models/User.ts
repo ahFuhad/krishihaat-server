@@ -1,4 +1,3 @@
-
 import mongoose, { Document, Model, Schema } from "mongoose";
 
 export type UserRole = "user" | "operator" | "admin";
@@ -10,6 +9,7 @@ export interface IUser extends Document {
   image?: string;
   isVerified: boolean;
   phone?: string;
+  district?: string;
   address?: string;
   farmName?: string;
   createdAt: Date;
@@ -47,9 +47,15 @@ const userSchema = new Schema<IUser>(
       type: String,
       default: "",
     },
+    district: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     address: {
       type: String,
       default: "",
+      trim: true,
     },
     farmName: {
       type: String,
@@ -60,7 +66,7 @@ const userSchema = new Schema<IUser>(
   {
     timestamps: true,
     versionKey: false,
-  }
+  },
 );
 
 const User: Model<IUser> =

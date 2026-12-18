@@ -3,6 +3,8 @@ import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { getDatabase, getMongoClient } from "./database.js";
 
 export function createAuth() {
+  const isProduction = process.env.NODE_ENV === "production";
+
   return betterAuth({
     baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
 
@@ -73,6 +75,13 @@ export function createAuth() {
             };
           },
         },
+      },
+    },
+
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: isProduction ? "none" : "lax",
+        secure: isProduction,
       },
     },
 

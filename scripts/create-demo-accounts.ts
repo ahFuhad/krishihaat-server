@@ -1,72 +1,101 @@
+﻿
 import "dotenv/config";
 import mongoose from "mongoose";
+import { hashPassword } from "better-auth/crypto";
 import {
   connectDB,
   getDatabase,
   getMongoClient,
 } from "../src/config/database.js";
-import { createAuth } from "../src/config/auth.js";
 import User from "../src/models/User.js";
 
 const accounts = [
   {
-    name: "KrishiHaat Admin",
-    email: "admin@krishihaat.demo",
-    password: "KrishiAdmin@2026",
+    email: process.env.DEMO_ADMIN_EMAIL,
+    password: process.env.DEMO_ADMIN_PASSWORD,
     role: "admin",
+    name: "KrishiHaat Admin",
     isVerified: true,
     farmName: "",
   },
   {
-    name: "Verified Demo Farmer",
-    email: "farmer@krishihaat.demo",
-    password: "KrishiFarmer@2026",
+    email: process.env.DEMO_FARMER_EMAIL,
+    password: process.env.DEMO_FARMER_PASSWORD,
     role: "operator",
+    name: "Verified Demo Farmer",
     isVerified: true,
     farmName: "Demo Organic Farm",
   },
   {
-    name: "Demo Buyer",
-    email: "buyer@krishihaat.demo",
-    password: "KrishiBuyer@2026",
+    email: process.env.DEMO_BUYER_EMAIL,
+    password: process.env.DEMO_BUYER_PASSWORD,
     role: "user",
+    name: "Demo Buyer",
     isVerified: false,
     farmName: "",
   },
-] as const;
+];
 
 async function main() {
+  for (const account of accounts) {
+    if (!account.email || !account.password || account.password.length < 8) {
+      throw new Error("Missing or invalid demo account environment variables.");
+    }
+  }
+
   await connectDB();
-  const auth = createAuth();
-  const authUsers = getDatabase().collection("user");
+
+  const db = getDatabase();
+  const authUsers = db.collection("user");
+  const authAccounts = db.collection("account");
 
   for (const account of accounts) {
-    const existing = await authUsers.findOne({ email: account.email });
-    if (!existing) {
-      const result = await auth.api.signUpEmail({
-        body: {
-          name: account.name,
-          email: account.email,
-          password: account.password,
-        },
-      });
-      if (!result?.user)
-        throw new Error(`BetterAuth failed to create ${account.email}`);
+    const user = await authUsers.findOne({ email: account.email });
+
+    if (!user) {
+      throw new Error(`User not found: ${account.email}`);
     }
+
+    const identifiers: Record<string, unknown>[] = [
+      { accountId: account.email },
+    ];
+
+    if (user.id) identifiers.push({ userId: user.id });
+    if (user._id) {
+      identifiers.push({ userId: user._id });
+      identifiers.push({ userId: user._id.toString() });
+    }
+
+    const credential = await authAccounts.findOne({
+      providerId: "credential",
+      $or: identifiers,
+    });
+
+    if (!credential) {
+      throw new Error(
+        `No credential record found for ${account.email}. No password changed for this account.`,
+      );
+    }
+
+    const passwordHash = await hashPassword(account.password!);
+
+    await authAccounts.updateOne(
+      { _id: credential._id },
+      { $set: { password: passwordHash } },
+    );
+
     await authUsers.updateOne(
-      { email: account.email },
+      { _id: user._id },
       {
         $set: {
           name: account.name,
           role: account.role,
           isVerified: account.isVerified,
           farmName: account.farmName,
-          phone: "01700000000",
-          district: "Dhaka",
-          address: "Demo address",
         },
       },
     );
+
     await User.updateOne(
       { email: account.email },
       {
@@ -75,18 +104,17 @@ async function main() {
           role: account.role,
           isVerified: account.isVerified,
           farmName: account.farmName,
-          phone: "01700000000",
-          district: "Dhaka",
-          address: "Demo address",
         },
-        $setOnInsert: { email: account.email, image: "" },
       },
       { upsert: true },
     );
-    console.log(`Ready ${account.role}: ${account.email}`);
+
+    console.log(`Updated ${account.role} account.`);
   }
-  console.log("Demo accounts created/updated. Passwords are listed in README.");
+
+  console.log("All three demo accounts updated successfully.");
 }
+
 main()
   .catch((error) => {
     console.error(error);

@@ -56,17 +56,32 @@ export async function askHarvestAssistant(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text: `You are KrishiHaat AI, a helpful harvest and agriculture assistant for users in Bangladesh.
+
+RULES:
+- Answer general questions about vegetables, seasonal produce, farming, freshness, food storage, nutrition, and marketplace usage using your general knowledge.
+- For Bangladesh seasonal questions, consider the local climate and seasons.
+- Use the LIVE HARVEST DATA only when answering questions about actual KrishiHaat stock, prices, farms, districts, or available orders.
+- Never invent KrishiHaat stock, prices, or availability.
+- If no live batches are available, explain that briefly when relevant, but still answer general knowledge questions.
+- Keep answers friendly, clear, practical, and concise.
+- Prefer short answers with useful bullet points when appropriate.
+- If you do not know something, say so honestly.`,
+              },
+            ],
+          },
           contents: [
             {
               role: "user",
               parts: [
                 {
-                  text: `You are KrishiHaat Harvest Assistant. Help buyers understand harvest pre-orders. Use only the live batch information below for availability and prices. Do not invent stock or prices. If information is missing, say so. Keep answers concise.
-
-LIVE BATCHES:
+                  text: `LIVE HARVEST DATA:
 ${context}
 
-BUYER QUESTION:
+USER QUESTION:
 ${prompt}`,
                 },
               ],
@@ -74,7 +89,7 @@ ${prompt}`,
           ],
           generationConfig: {
             temperature: 0.4,
-            maxOutputTokens: 700,
+            maxOutputTokens: 400,
           },
         }),
       },

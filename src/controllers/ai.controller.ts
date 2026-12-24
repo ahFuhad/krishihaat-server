@@ -1,6 +1,12 @@
 import type { Request, Response, NextFunction } from "express";
 import Batch from "../models/Batch.js";
 
+const GEMINI_MODEL = "gemini-3.8-flash";
+const REQUEST_TIMEOUT = 30000;
+const MAX_ATTEMPTS = 2;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function askHarvestAssistant(
   req: Request,
   res: Response,
@@ -23,8 +29,7 @@ export async function askHarvestAssistant(
     if (!apiKey) {
       res.status(503).json({
         success: false,
-        message:
-          "AI assistant is not configured. Add GEMINI_API_KEY to the server environment.",
+        message: "AI assistant is not configured.",
       });
       return;
     }
@@ -48,18 +53,11 @@ export async function askHarvestAssistant(
         )
         .join("\n") || "No open harvest batches currently available.";
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: `You are KrishiHaat AI, a knowledgeable and helpful agriculture assistant for users in Bangladesh.
+    const requestBody = {
+      systemInstruction: {
+        parts: [
+          {
+            text: `You are KrishiHaat AI, a knowledgeable and helpful agriculture assistant for users in Bangladesh.
 
 RULES:
 - Answer general questions about vegetables, seasonal produce, farming, freshness, food storage, nutrition, gardening, and marketplace usage using your general knowledge.
@@ -75,61 +73,139 @@ RULES:
 - If you do not know something, say so honestly.
 - Use simple, friendly language that farmers and buyers can understand.
 - Never stop an answer merely because it has reached a particular number of sentences.`,
-              },
-            ],
           },
-          contents: [
+        ],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [
             {
-              role: "user",
-              parts: [
-                {
-                  text: `LIVE HARVEST DATA:
+              text: `LIVE HARVEST DATA:
 ${context}
 
 USER QUESTION:
 ${prompt}`,
-                },
-              ],
             },
           ],
-          generationConfig: {
-            temperature: 0.5,
-            maxOutputTokens: 2048,
-          },
-        }),
+        },
+      ],
+      generationConfig: {
+        temperature: 0.5,
+        maxOutputTokens: 2048,
       },
-    );
-
-    const payload = (await response.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-        finishReason?: string;
-      }>;
-      error?: {
-        message?: string;
-      };
     };
 
-    if (!response.ok) {
-      res.status(502).json({
-        success: false,
-        message: payload.error?.message || "AI provider request failed",
-      });
-      return;
+    let lastError = "AI service is temporarily unavailable.";
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal,
+          },
+        );
+
+        clearTimeout(timeout);
+
+        const payload = (await response.json().catch(() => null)) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{ text?: string }>;
+            };
+            finishReason?: string;
+          }>;
+          error?: {
+            message?: string;
+          };
+        } | null;
+
+        if (!response.ok) {
+          const status = response.status;
+
+          console.error(
+            `Gemini request failed (${status}), attempt ${attempt}/${MAX_ATTEMPTS}`,
+            payload?.error?.message || "",
+          );
+
+          if (attempt < MAX_ATTEMPTS && (status === 429 || status >= 500)) {
+            await sleep(700);
+            continue;
+          }
+
+          if (status === 429) {
+            lastError = "AI is busy right now. Please try again shortly.";
+          } else if (status >= 500) {
+            lastError =
+              "AI service is temporarily unavailable. Please try again.";
+          } else {
+            lastError =
+              payload?.error?.message || "AI request failed. Please try again.";
+          }
+
+          res.status(502).json({
+            success: false,
+            message: lastError,
+          });
+          return;
+        }
+
+        const answer = payload?.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text || "")
+          .join("\n")
+          .trim();
+
+        if (answer) {
+          res.json({
+            success: true,
+            data: { answer },
+          });
+          return;
+        }
+
+        console.error(
+          `Gemini returned an empty answer, attempt ${attempt}/${MAX_ATTEMPTS}`,
+          payload?.candidates?.[0]?.finishReason || "unknown reason",
+        );
+
+        lastError = "AI couldn't generate an answer. Please try again.";
+
+        if (attempt < MAX_ATTEMPTS) {
+          await sleep(700);
+          continue;
+        }
+      } catch (error) {
+        clearTimeout(timeout);
+
+        console.error(
+          `Gemini request error, attempt ${attempt}/${MAX_ATTEMPTS}:`,
+          error,
+        );
+
+        lastError =
+          error instanceof Error && error.name === "AbortError"
+            ? "AI took too long to respond. Please try again."
+            : "Could not connect to the AI service. Please try again.";
+
+        if (attempt < MAX_ATTEMPTS) {
+          await sleep(700);
+          continue;
+        }
+      }
     }
 
-    const answer = payload.candidates?.[0]?.content?.parts
-      ?.map((part) => part.text || "")
-      .join("\n")
-      .trim();
-
-    res.json({
-      success: true,
-      data: {
-        answer: answer || "I couldn't generate an answer. Please try again.",
-      },
+    res.status(502).json({
+      success: false,
+      message: lastError,
     });
   } catch (error) {
     next(error);
